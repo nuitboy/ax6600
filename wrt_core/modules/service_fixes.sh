@@ -402,18 +402,19 @@ update_uwsgi_limit_as() {
 optimize_zerotier_performance() {
     local base_etc="$BUILD_DIR/package/base-files/files/etc"
 
-    echo "正在固化 ZeroTier 性能调优（CPU 性能调度 / zt MTU 1400 / socket 缓冲）..."
+    echo "正在固化 ZeroTier 性能调优（CPU 性能调度 / zt MTU 1280 / socket 缓冲 / 开机自启）..."
 
     # 开机脚本：CPU governor=performance、增大 socket 缓冲、修正已存在的 zt 接口 MTU。
     # ZeroTier 为单线程加密，CPU 若被降频到低频会直接把吞吐压到几十K。
+    # START=99 保证在 NSS pbuf（schedutil）等服务之后执行，避免 governor 被改回节能策略。
     cat >"$base_etc/init.d/zerotier_tune" <<'EOF'
 #!/bin/sh /etc/rc.common
-START=96
+START=99
 
 apply_mtu() {
     local dev
     for dev in $(ls /sys/class/net 2>/dev/null | grep '^zt'); do
-        ip link set dev "$dev" mtu 1400 2>/dev/null
+        ip link set dev "$dev" mtu 1280 2>/dev/null
     done
 }
 
@@ -438,7 +439,12 @@ boot() {
 EOF
     chmod +x "$base_etc/init.d/zerotier_tune"
 
-    # 热插拔脚本：zt 虚拟网卡出现时把 MTU 从默认 2800 降到 1400，
+    # 预置 rc.d 软链：编译出的镜像中 /etc/init.d 下的脚本默认不会开机自启，
+    # 必须创建 /etc/rc.d/S99zerotier_tune，首次开机才会真正执行上述调优。
+    mkdir -p "$base_etc/rc.d"
+    ln -sf /etc/init.d/zerotier_tune "$base_etc/rc.d/S99zerotier_tune"
+
+    # 热插拔脚本：zt 虚拟网卡出现时把 MTU 从默认 2800 降到 1280，
     # 规避 PPPoE/IPv6 链路上的分片黑洞（大包被丢、吞吐骤降的典型原因）。
     mkdir -p "$base_etc/hotplug.d/net"
     cat >"$base_etc/hotplug.d/net/99-zerotier-mtu" <<'EOF'
@@ -446,7 +452,7 @@ EOF
 [ "$ACTION" = "add" ] || exit 0
 case "$INTERFACE" in
     zt*)
-        ip link set dev "$INTERFACE" mtu 1400 2>/dev/null
+        ip link set dev "$INTERFACE" mtu 1280 2>/dev/null
         ;;
 esac
 EOF
