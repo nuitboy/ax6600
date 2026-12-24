@@ -87,6 +87,7 @@ stage_pre_install_source_fixes() {
     add_ax6600_led
     set_custom_task
     optimize_zerotier_performance
+    restore_libffi_package
     apply_passwall_tweaks
     update_nss_pbuf_performance
     # set_build_signature  # removed: no longer append / build by ZqinKing to LuCI status version
