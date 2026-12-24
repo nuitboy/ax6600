@@ -277,3 +277,19 @@ remove_tweaked_packages() {
         fi
     fi
 }
+
+
+restore_libffi_package() {
+    # ImmortalWrt main 基线（f9b0ce7）及 packages master 均不含 libffi，
+    # 导致 python3(_ctypes)/glib2/ruby 缺少 ffi.h 编译失败。
+    # 上游已自带 libffi 时不改动，否则从 openwrt-24.10 补进 packages feed。
+    local target_dir="$BUILD_DIR/feeds/packages/libs/libffi"
+    local target_mk="$target_dir/Makefile"
+    [ -f "$BUILD_DIR/package/libs/libffi/Makefile" ] && return 0
+    [ -f "$target_mk" ] && return 0
+
+    echo "正在补齐缺失的 libffi 包（供 python3/glib2 编译）..."
+    mkdir -p "$target_dir"
+    curl_retry -fsSL -o "$target_mk" \
+        "https://raw.githubusercontent.com/immortalwrt/packages/openwrt-24.10/libs/libffi/Makefile"
+}
