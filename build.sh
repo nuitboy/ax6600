@@ -191,6 +191,21 @@ apply_config() {
     cat "$BASE_PATH/deconfig/proxy.config" >> "$BASE_PATH/../$BUILD_DIR/.config"
 
     cat "$BASE_PATH/deconfig/busybox.config" >> "$BASE_PATH/../$BUILD_DIR/.config"
+
+    if [ "$Dev" = "jdcloud_ipq60xx_immwrt" ] && \
+       grep -q "^CONFIG_TARGET_qualcommax_ipq60xx=y" "$BASE_PATH/../$BUILD_DIR/.config"; then
+        # ImmortalWrt ipq60xx 基线默认拉入 ath11k/mac80211，且其 backports-7.2 与
+        # ath11k 补丁不兼容；本固件按 lib 版规格去 WiFi 驱动，显式禁用相关内核包。
+        cat >> "$BASE_PATH/../$BUILD_DIR/.config" <<'EOF'
+CONFIG_PACKAGE_kmod-ath11k=n
+CONFIG_PACKAGE_kmod-ath11k-ahb=n
+CONFIG_PACKAGE_kmod-ath11k-pci=n
+CONFIG_PACKAGE_kmod-mac80211=n
+CONFIG_PACKAGE_kmod-cfg80211=n
+CONFIG_PACKAGE_ath11k-firmware-ipq6018-ddwrt=n
+CONFIG_PACKAGE_ath11k-firmware-qcn9074-ddwrt=n
+EOF
+    fi
 }
 
 # 读取设备元信息，确定上游源码和构建目录。
@@ -213,6 +228,19 @@ remove_uhttpd_dependency
 
 cd "$BASE_PATH/../$BUILD_DIR"
 make defconfig
+
+if [ "$Dev" = "jdcloud_ipq60xx_immwrt" ]; then
+    # defconfig 可能依据 target DEFAULT_PACKAGES 重新启用 WiFi 驱动，这里再压一次。
+    for sym in CONFIG_PACKAGE_kmod-ath11k CONFIG_PACKAGE_kmod-ath11k-ahb \
+               CONFIG_PACKAGE_kmod-ath11k-pci CONFIG_PACKAGE_kmod-mac80211 \
+               CONFIG_PACKAGE_kmod-cfg80211 CONFIG_PACKAGE_ath11k-firmware-ipq6018-ddwrt \
+               CONFIG_PACKAGE_ath11k-firmware-qcn9074-ddwrt; do
+        sed -i 's/^'"${sym}"'=[ym]/'"${sym}"'=n/' "$BASE_PATH/../$BUILD_DIR/.config"
+    done
+    if [ -f "$BASE_PATH/../$BUILD_DIR/target/linux/qualcommax/ipq60xx/target.mk" ]; then
+        sed -i 's/ath11k-firmware-ipq6018-ddwrt//g' "$BASE_PATH/../$BUILD_DIR/target/linux/qualcommax/ipq60xx/target.mk"
+    fi
+fi
 
 if grep -qE "^CONFIG_TARGET_x86_64=y" "$CONFIG_FILE"; then
     DISTFEEDS_PATH="$BASE_PATH/../$BUILD_DIR/package/emortal/default-settings/files/99-distfeeds.conf"
