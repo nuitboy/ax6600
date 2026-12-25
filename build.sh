@@ -253,6 +253,15 @@ if [ "$Dev" = "jdcloud_ipq60xx_immwrt" ]; then
     fi
     echo '=== [imm-nowifi] wifi symbols in .config ==='
     grep -E '^(CONFIG_PACKAGE_kmod-(ath11k|mac80211|cfg80211)|CONFIG_PACKAGE_MAC80211_MESH|CONFIG_PACKAGE_ath11k-firmware)' "$BASE_PATH/../$BUILD_DIR/.config" || true
+    # ImmortalWrt 003-compat-database-trackers-core-linux-6.18.patch 删掉了
+    # ecm_conntrack_notifier.c 的 CONFIG_NF_CONNTRACK_CHAIN_EVENTS 分支，强行用旧的
+    # nf_ct_event_notifier API；但该内核构建启用了 chain events，nf_conntrack_register_notifier
+    # 需要 struct notifier_block *。补一个 016 补丁恢复 chain 分支。
+    ecm_patch_dir="$BASE_PATH/../$BUILD_DIR/package/qca-nss/qca-nss-ecm/patches"
+    if [ -d "$ecm_patch_dir" ]; then
+        install -Dm644 "$BASE_PATH/patches/imm-nss-ecm-conntrack-chain-6.18.patch" \
+            "$ecm_patch_dir/016-compat-conntrack-notifier-chain-linux-6.18.patch"
+    fi
 fi
 
 if grep -qE "^CONFIG_TARGET_x86_64=y" "$CONFIG_FILE"; then
