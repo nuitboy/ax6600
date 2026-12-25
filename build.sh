@@ -240,6 +240,19 @@ if [ "$Dev" = "jdcloud_ipq60xx_immwrt" ]; then
     if [ -f "$BASE_PATH/../$BUILD_DIR/target/linux/qualcommax/ipq60xx/target.mk" ]; then
         sed -i 's/ath11k-firmware-ipq6018-ddwrt//g' "$BASE_PATH/../$BUILD_DIR/target/linux/qualcommax/ipq60xx/target.mk"
     fi
+    # ath.mk 无条件为 ath11k 打开 CPTCFG_ATH11K_NSS_MESH_SUPPORT，而 subsys/300
+    # 只在 CPTCFG_MAC80211_MESH 下才向 struct ieee80211_ops 声明
+    # .config_mesh_offload_path；nss.config 关掉 MAC80211_MESH 会造成宏不匹配、
+    # mac.c 编译报 'const struct ieee80211_ops' has no member named
+    # 'config_mesh_offload_path'。这里打开 mac80211 mesh 编译开关以对齐两套宏。
+    sed -i '/^CONFIG_PACKAGE_MAC80211_MESH=/d' "$BASE_PATH/../$BUILD_DIR/.config"
+    echo 'CONFIG_PACKAGE_MAC80211_MESH=y' >> "$BASE_PATH/../$BUILD_DIR/.config"
+    # 同时在源码 DEFAULT_PACKAGES 层去掉 ath11k 内核模块，避免 defconfig/依赖解析重新拉入。
+    if [ -f "$BASE_PATH/../$BUILD_DIR/target/linux/qualcommax/Makefile" ]; then
+        sed -i 's/kmod-ath11k kmod-ath11k-ahb kmod-ath11k-pci //g' "$BASE_PATH/../$BUILD_DIR/target/linux/qualcommax/Makefile"
+    fi
+    echo '=== [imm-nowifi] wifi symbols in .config ==='
+    grep -E '^(CONFIG_PACKAGE_kmod-(ath11k|mac80211|cfg80211)|CONFIG_PACKAGE_MAC80211_MESH|CONFIG_PACKAGE_ath11k-firmware)' "$BASE_PATH/../$BUILD_DIR/.config" || true
 fi
 
 if grep -qE "^CONFIG_TARGET_x86_64=y" "$CONFIG_FILE"; then
