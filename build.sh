@@ -262,6 +262,13 @@ if [ "$Dev" = "jdcloud_ipq60xx_immwrt" ]; then
         install -Dm644 "$BASE_PATH/patches/imm-nss-ecm-conntrack-chain-6.18.patch" \
             "$ecm_patch_dir/016-compat-conntrack-notifier-chain-linux-6.18.patch"
     fi
+    # imm 基线默认启用 fullconenat-sonic（CONFLICTS 包含 kmod-ipt-fullconenat 等旧版包），
+    # 而 docker_deps.config 打开了 kmod-ipt-fullconenat，opkg 安装阶段会报
+    # "The following packages conflict with fullconenat-sonic" 导致固件打包失败。
+    # 这里关闭旧版 fullconenat 内核模块与 iptables 扩展，保留 sonic 版。
+    for sym in CONFIG_PACKAGE_kmod-ipt-fullconenat CONFIG_PACKAGE_kmod-nft-fullcone CONFIG_PACKAGE_iptables-mod-fullconenat CONFIG_PACKAGE_ip6tables-mod-fullconenat; do
+        sed -i 's/^'"${sym}"'=[ym]/'"${sym}"'=n/' "$BASE_PATH/../$BUILD_DIR/.config"
+    done
 fi
 
 if grep -qE "^CONFIG_TARGET_x86_64=y" "$CONFIG_FILE"; then
