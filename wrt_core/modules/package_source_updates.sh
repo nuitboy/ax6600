@@ -86,6 +86,20 @@ update_smartdns() {
     install -Dm644 "$BASE_PATH/patches/100-smartdns-optimize.patch" "$SMARTDNS_DIR/patches/100-smartdns-optimize.patch"
     sed -i '/define Build\/Compile\/smartdns-ui/,/endef/s/CC=\$(TARGET_CC)/CC="\$(TARGET_CC_NOCACHE)"/' "$SMARTDNS_DIR/Makefile"
 
+    # ImmortalWrt 基线（VIKINGYFY/immortalwrt main）不含 feeds/packages/lang/rust，
+    # 而 ZqinKing/openwrt-smartdns 48.5 的 Makefile 硬 include rust-package.mk，
+    # 会导致 feeds install / make download 直接失败。无 Rust 支持时移除 smartdns-ui
+    # 相关定义，仅编译 C 版 smartdns 主程序（luci-app-smartdns 仍可正常使用）。
+    if [ ! -f "$BUILD_DIR/feeds/packages/lang/rust/rust-package.mk" ] && \
+       [ ! -f "$BUILD_DIR/include/rust-package.mk" ]; then
+        echo "当前基线无 Rust 工具链，禁用 smartdns-ui（仅编译 smartdns 主程序）..."
+        sed -i '/^PKG_BUILD_DEPENDS:=PACKAGE_smartdns-ui:rust\/host/d' "$SMARTDNS_DIR/Makefile"
+        sed -i '/^include \$(TOPDIR)\/feeds\/packages\/lang\/rust\/rust-package.mk/d' "$SMARTDNS_DIR/Makefile"
+        sed -i '/^\$(eval \$(call Download,smartdns-webui))/d' "$SMARTDNS_DIR/Makefile"
+        sed -i '/^\$(eval \$(call RustBinPackage,smartdns-ui))/d' "$SMARTDNS_DIR/Makefile"
+        sed -i '/^\$(eval \$(call BuildPackage,smartdns-ui))/d' "$SMARTDNS_DIR/Makefile"
+    fi
+
     echo "正在更新 luci-app-smartdns..."
     rm -rf "$LUCI_APP_SMARTDNS_DIR"
     if ! git_retry clone --depth=1 "$LUCI_APP_SMARTDNS_REPO" "$LUCI_APP_SMARTDNS_DIR"; then
